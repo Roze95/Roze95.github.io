@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendulum Tracker</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #242424;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255,255,255,0.10);
+  --series-a: #338ced;
+  --series-b: #e76624;
+  --accent: #338ced;
+  --good: #0aac23;
+  --warning: #fbb315;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --surface-2: #f1f1f1;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10);
+  --series-a: #257de0;
+  --series-b: #f47230;
+  --accent: #257de0;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--page); color: var(--ink);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex; flex-direction: column;
+}
+header.top {
+  flex: none; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+h1 { font-size: 15px; font-weight: 600; margin: 0; white-space: nowrap; }
+h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 8px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.chip {
+  background: var(--surface-2); border-radius: 999px; padding: 3px 10px; color: var(--ink-2);
+  white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 340px; overflow: hidden; text-overflow: ellipsis;
+}
+.chip b { color: var(--ink); font-weight: 600; }
+.chip.warn { color: var(--ink); box-shadow: inset 0 0 0 1px var(--warning); }
+.actions { display: flex; gap: 6px; }
+
+main {
+  flex: 1; min-height: 0; display: grid; gap: 12px; padding: 12px;
+  grid-template-columns: 280px minmax(0, 1fr) minmax(0, 1.2fr);
+}
+.side { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.videoCol, .plotCol { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+
+button, select, input[type=number] {
+  font: inherit; color: var(--ink); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px;
+}
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--axis); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+button.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+button.link { background: none; border: none; padding: 0; color: var(--ink-2); text-decoration: underline; }
+select { min-width: 0; }
+input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+input[type=number] { width: 70px; }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.row > span:first-child { flex: none; width: 96px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.row select { flex: 1; }
+.row .val { flex: none; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+.btns { display: flex; gap: 6px; margin: 8px 0 0; flex-wrap: wrap; align-items: center; }
+.btns > button { flex: 1; }
+.seg { display: flex; gap: 6px; margin-bottom: 8px; }
+.seg button { flex: 1; }
+.chk { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--ink-2); }
+.note { color: var(--ink-2); margin: 8px 0 0; font-size: 12px; }
+.msg { margin: 8px 0 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--warning); }
+.key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.key.a { background: var(--series-a); }
+.key.b { background: var(--series-b); }
+
+.stage {
+  position: relative; background: #000; border-radius: 10px; overflow: hidden;
+  width: 100%; aspect-ratio: 16 / 9; flex: 0 1 auto; min-height: 160px; border: 1px solid var(--border);
+}
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+.stage.pick canvas { cursor: crosshair; }
+#hint { margin: -4px 4px; color: var(--ink-2); font-size: 12px; min-height: 17px; flex: none; }
+#hint.warn { color: var(--ink); margin: -6px 0; padding: 4px 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--warning); }
+#video { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+
+.leds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.led.off { opacity: .4; }
+.ledHead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ledHead b { font-weight: 600; }
+.ledHead .st { margin-left: auto; color: var(--ink-2); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+.ledHead .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--axis); }
+.ledHead .st.ok::before { background: var(--good); }
+.led dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.led dt { color: var(--ink-2); }
+.led dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.plotBar { display: flex; align-items: center; gap: 14px; flex: none; }
+.plotBar label { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.legend { margin-left: auto; display: flex; gap: 14px; color: var(--ink-2); }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.plot { flex: 1; min-height: 170px; display: flex; flex-direction: column; padding: 10px 10px 6px; }
+.plot h3 { margin: 0 0 4px 4px; font-size: 13px; font-weight: 600; }
+.plot h3 small { font-weight: 400; color: var(--ink-2); font-size: 12px; }
+.plot .wrap { position: relative; flex: 1; min-height: 0; }
+.plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tip {
+  position: absolute; top: 6px; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 7px; padding: 6px 9px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25);
+}
+.tip.flip { transform: translateX(-100%); }
+.tip .tt { color: var(--ink-2); margin-bottom: 2px; }
+.tip .tr { display: flex; align-items: center; gap: 7px; }
+.tip .tr b { font-weight: 600; }
+.tip .tr span { color: var(--ink-2); }
+
+@media (max-width: 1080px) {
+  html, body { height: auto; }
+  main { grid-template-columns: 1fr; }
+  .side { overflow: visible; }
+  .plot { flex: none; height: 260px; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>Pendulum Tracker</h1>
+  <div class="chips">
+    <span class="chip" id="chSource">No source</span>
+    <span class="chip"><b id="chFps">0</b> fps</span>
+    <span class="chip">t = <b id="chT">0.00</b> s</span>
+    <span class="chip"><b id="chN">0</b> samples</span>
+    <span class="chip warn" id="chPaused" hidden>Paused</span>
+    <span class="chip warn" id="chWarn" hidden></span>
+  </div>
+  <div class="actions">
+    <button id="btnPause">Pause</button>
+    <button id="btnClear">Clear</button>
+    <button id="btnCsv" class="primary">Save CSV</button>
+    <button id="btnTheme" title="Switch between dark and light">Light</button>
+  </div>
+</header>
+
+<main>
+  <aside class="side">
+    <section class="card">
+      <h2>Source</h2>
+      <label class="row"><span>Camera</span><select id="camSel"><option value="">Default camera</option></select></label>
+      <label class="row"><span>Resolution</span>
+        <select id="resSel">
+          <option value="640x480">640 x 480</option>
+          <option value="1280x720" selected>1280 x 720</option>
+          <option value="1920x1080">1920 x 1080</option>
+        </select>
+      </label>
+      <div class="btns"><button id="btnCam" class="primary">Start camera</button><button id="btnStop" disabled>Stop</button></div>
+      <div class="btns"><button id="btnFile">Open video file</button><button id="btnSim">Simulation</button></div>
+      <input type="file" id="fileIn" accept="video/*" hidden>
+      <div id="expBox" hidden>
+        <label class="chk"><input type="checkbox" id="expAuto" checked> Auto exposure</label>
+        <label class="row"><span>Exposure</span><input type="range" id="expTime"><span class="val" id="expOut"></span></label>
+      </div>
+      <p id="srcMsg" class="msg" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>LEDs</h2>
+      <div class="seg" role="group" aria-label="Number of LEDs">
+        <button id="n1" class="on">1 LED</button><button id="n2">2 LEDs (coupled)</button>
+      </div>
+      <label class="row"><span><i class="key a"></i>LED A</span>
+        <select id="metA"><option value="any">Any bright spot</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option></select>
+      </label>
+      <label class="row" id="rowB"><span><i class="key b"></i>LED B</span>
+        <select id="metB"><option value="any">Any bright spot</option><option value="red">Red</option><option value="green">Green</option><option value="blue">Blue</option></select>
+      </label>
+      <label class="row"><span>Threshold</span><input type="range" id="thr" min="5" max="254" value="200"><span class="val" id="thrOut">200</span></label>
+      <label class="row"><span>Min spot size</span><input type="range" id="minArea" min="1" max="200" value="3"><span class="val" id="minOut">3 px</span></label>
+      <div class="btns"><button id="btnAuto">Auto threshold</button><button id="btnMask">Show mask</button></div>
+      <div class="btns"><button id="btnRoi">Draw search region</button><button id="btnRoiClear" disabled>Clear region</button></div>
+      <div class="btns"><button id="btnSwap" disabled>Swap A and B</button><button id="btnReacq">Re-acquire</button></div>
+      <label class="chk"><input type="checkbox" id="showTrail" checked> Show trail on the video</label>
+    </section>
+
+    <section class="card">
+      <h2>Units</h2>
+      <div class="row"><span>Known length</span><input type="number" id="calLen" value="10" min="0" step="any">
+        <select id="calUnit"><option>cm</option><option>mm</option><option>m</option><option>in</option></select>
+      </div>
+      <div class="btns"><button id="btnCal">Pick 2 points</button><button id="btnCalReset" disabled>Use pixels</button></div>
+      <p id="calInfo" class="note">Not calibrated: positions are in pixels.</p>
+      <div class="btns"><button id="btnZero">Zero here</button><button id="btnZeroMean">Zero at mean</button><button id="btnZeroReset">Reset zero</button></div>
+      <p class="note">x is positive to the right and y is positive upward. Until a zero is set, the origin is the bottom-left corner of the frame.</p>
+    </section>
+
+    <p class="note" style="margin:0 4px"><button class="link" id="btnSelf">Run self-test</button> <span id="selfOut"></span></p>
+  </aside>
+
+  <section class="videoCol">
+    <div class="stage" id="stage">
+      <canvas id="view" width="960" height="540"></canvas>
+      <video id="video" playsinline muted></video>
+    </div>
+    <p id="hint"></p>
+    <div class="leds">
+      <div class="card led" id="ledA">
+        <div class="ledHead"><i class="key a"></i><b>LED A</b><span class="st" id="stA">searching</span></div>
+        <dl><dt>x</dt><dd id="xA">-</dd><dt>y</dt><dd id="yA">-</dd><dt title="Typical time between upward zero crossings in the plotted window">period</dt><dd id="TA">-</dd><dt>spot</dt><dd id="spA">-</dd></dl>
+      </div>
+      <div class="card led off" id="ledB">
+        <div class="ledHead"><i class="key b"></i><b>LED B</b><span class="st" id="stB">off</span></div>
+        <dl><dt>x</dt><dd id="xB">-</dd><dt>y</dt><dd id="yB">-</dd><dt title="Typical time between upward zero crossings in the plotted window">period</dt><dd id="TB">-</dd><dt>spot</dt><dd id="spB">-</dd></dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="plotCol">
+    <div class="plotBar">
+      <label>Time window
+        <select id="winSel">
+          <option value="5">5 s</option><option value="10">10 s</option><option value="20" selected>20 s</option>
+          <option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option><option value="0">All</option>
+        </select>
+      </label>
+      <div class="legend"><span><i class="key a"></i>LED A</span><span id="legB" hidden><i class="key b"></i>LED B</span></div>
+    </div>
+    <div class="card plot">
+      <h3>Horizontal position x <small id="unitX">(px)</small></h3>
+      <div class="wrap"><canvas id="plotX"></canvas><div class="tip" id="tipX" hidden></div></div>
+    </div>
+    <div class="card plot">
+      <h3>Vertical position y <small id="unitY">(px)</small></h3>
+      <div class="wrap"><canvas id="plotY"></canvas><div class="tip" id="tipY" hidden></div></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+// ------------------------------------------------------------------ setup
+const $ = id => document.getElementById(id);
+const LED_NAMES = ['A', 'B'];
+const METRICS = { any: 0, red: 1, green: 2, blue: 3 };
+const VID_COL = ['#4b9cf5', '#f07a3a'];     // marker colours drawn on the video
+const LOST_TIMEOUT = 0.5;                   // s without a match before a track is re-acquired anywhere
+const TRAIL_S = 1.2;                        // s of trail drawn on the video
+const PREFERRED_CAMERA = /hd camera/i;      // the USB webcam on this bench
+const NOT_PREFERRED = /facetime/i;          // the built-in camera also contains "HD Camera"
+const TAU = Math.PI * 2;
+const DEFAULT_HINT = 'Click a bright spot to lock LED A onto it. Shift+click locks LED B.';
+
+const state = {
+  nLeds: 1, thr: 200, minArea: 3, showMask: false, showTrail: true,
+  roi: null, paused: false, windowS: 20, scale: null, mode: null,
+  sourceKind: null, sourceLabel: 'No source', warn: '',
+};
+const leds = [0, 1].map(() => ({
+  metric: 'any', last: null, vx: 0, vy: 0, seen: -1e9, cur: null, origin: null, trail: [], period: null,
+}));
+const data = { t: [], x: [[], []], y: [[], []] };
+const clock = { t0: null, brk: false };
+
+const view = $('view'), vctx = view.getContext('2d');
+const proc = document.createElement('canvas');
+const pctx = proc.getContext('2d', { willReadFrequently: true });
+const video = $('video');
+let W = 0, H = 0, mask = null, vis = null, stack = null;
+let haveFrame = false, frameAbs = 0, fps = 0, fpsLast = 0;
+let ui = 1;               // canvas pixels per CSS pixel on the video
+let dirty = true;         // plots need a redraw
+let hoverX = null;        // shared crosshair position (CSS px inside a plot canvas)
+let C = {};               // colours read from the CSS variables
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const K = () => (state.scale ? state.scale.perPx : 1);
+const unitLabel = () => (state.scale ? state.scale.unit : 'px');
+const originOf = k => leds[k].origin || { x: 0, y: H };
+const decimals = () => clamp(Math.ceil(-Math.log10(K())) + 1, 0, 5);
+
+function lowerBound(arr, v) {
+  let lo = 0, hi = arr.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; }
+  return lo;
+}
+function niceStep(span, target) {
+  const raw = span / Math.max(1, target);
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim();
+  C = { surface: g('--surface'), ink: g('--ink'), ink2: g('--ink-2'), grid: g('--grid'), axis: g('--axis'),
+        series: [g('--series-a'), g('--series-b')] };
+}
+
+let hintTimer = 0;
+function setHint() {
+  const el = $('hint');
+  el.className = '';
+  el.textContent = state.mode === 'roi' ? 'Drag a rectangle around the area the LEDs move in. Esc cancels.'
+    : state.mode === 'cal' ? 'Click the two ends of an object of known length. Esc cancels.'
+    : DEFAULT_HINT;
+}
+function flash(text) {
+  const el = $('hint');
+  el.textContent = text; el.className = 'warn';
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(setHint, 6000);
+}
+
+// ------------------------------------------------------------------ frame buffers
+function setFrameSize(w, h) {
+  if (w === W && h === H) return;
+  const first = !W;
+  W = w; H = h;
+  view.width = proc.width = w; view.height = proc.height = h;
+  mask = new Uint8Array(w * h); vis = new Uint8Array(w * h); stack = new Int32Array(w * h);
+  $('stage').style.aspectRatio = w + ' / ' + h;
+  haveFrame = false;
+  // pixel coordinates from another frame size are meaningless here
+  state.roi = null; $('btnRoiClear').disabled = true;
+  for (const L of leds) { L.last = null; L.cur = null; L.trail = []; L.origin = null; }
+  if (state.scale && !first) { state.scale = null; flash('Frame size changed: calibration and zero were reset.'); }
+  updateUnits();
+  measureUi();
+}
+function measureUi() {
+  const r = view.getBoundingClientRect();
+  ui = (r.width && r.height && W) ? 1 / Math.min(r.width / W, r.height / H) : 1;
+}
+
+// ------------------------------------------------------------------ detection
+function metricVal(mode, r, g, b) {
+  if (mode === 0) return r > g ? (r > b ? r : b) : (g > b ? g : b);
+  if (mode === 1) return r - (g > b ? g : b);
+  if (mode === 2) return g - (r > b ? r : b);
+  return b - (r > g ? r : g);
+}
+
+// Bright connected spots inside the search region, brightest first.
+// Each spot gets an intensity-weighted centroid (sub-pixel), its area and peak value.
+function findBlobs(d, mode, x0, y0, x1, y1) {
+  const thr = state.thr, minArea = state.minArea, maxArea = Math.max(400, 0.03 * W * H);
+  const mark = state.showMask;
+  let count = 0;
+  for (let y = y0; y < y1; y++) {
+    let i = y * W + x0, p = i * 4;
+    for (let x = x0; x < x1; x++, i++, p += 4) {
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      let v;
+      if (mode === 0) v = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      else if (mode === 1) v = r - (g > b ? g : b);
+      else if (mode === 2) v = g - (r > b ? r : b);
+      else v = b - (r > g ? r : g);
+      if (v > thr) { mask[i] = v - thr; count++; if (mark) vis[i] = 1; } else mask[i] = 0;
+    }
+  }
+  const blobs = [];
+  if (!count) return blobs;
+  if (count > 0.25 * (x1 - x0) * (y1 - y0)) state.warn = 'Threshold too low';
+  for (let y = y0; y < y1; y++) {
+    let i = y * W + x0;
+    for (let x = x0; x < x1; x++, i++) {
+      let w = mask[i];
+      if (!w) continue;
+      let sp = 0, area = 1, sw = w, sx = w * x, sy = w * y, peak = w;
+      mask[i] = 0; stack[sp++] = i;
+      while (sp) {
+        const k = stack[--sp], kx = k % W, ky = (k - kx) / W;
+        const ya = ky > y0 ? ky - 1 : ky, yb = ky < y1 - 1 ? ky + 1 : ky;
+        const xa = kx > x0 ? kx - 1 : kx, xb = kx < x1 - 1 ? kx + 1 : kx;
+        for (let ny = ya; ny <= yb; ny++) {
+          for (let nx = xa, j = ny * W + xa; nx <= xb; nx++, j++) {
+            w = mask[j];
+            if (!w) continue;
+            mask[j] = 0; stack[sp++] = j;
+            area++; sw += w; sx += w * nx; sy += w * ny; if (w > peak) peak = w;
+          }
+        }
+      }
+      if (area >= minArea && area <= maxArea) {
+        blobs.push({ x: sx / sw + 0.5, y: sy / sw + 0.5, area, sum: sw, peak: peak + thr });
+      }
+    }
+  }
+  blobs.sort((a, b) => b.sum - a.sum);
+  if (blobs.length > 8) blobs.length = 8;
+  return blobs;
+}
+
+// Give each LED of one colour group at most one spot. LEDs that already have a
+// track keep the spot nearest to where they are heading; LEDs without a track
+// take the brightest spots that are left (left one is A, right one is B).
+function assign(group, blobs, tAbs) {
+  const n = group.length;
+  if (blobs.length > n) { const ref = 0.2 * blobs[n - 1].sum; blobs = blobs.filter(b => b.sum >= ref); }
+  const gate = 0.15 * Math.hypot(W, H);
+  const tracked = [], free = [];
+  for (const L of group) {
+    const age = tAbs - L.seen;
+    if (L.last && age >= 0 && age <= LOST_TIMEOUT) tracked.push(L);
+    else { L.last = null; L.vx = L.vy = 0; free.push(L); }
+  }
+  const used = blobs.map(() => false);
+  const cost = (L, b) => {
+    const dt = clamp(tAbs - L.seen, 0, 0.05);
+    return Math.hypot(b.x - (L.last.x + L.vx * dt), b.y - (L.last.y + L.vy * dt));
+  };
+  if (tracked.length === 1) {
+    let best = -1, bd = gate;
+    blobs.forEach((b, i) => { const c = cost(tracked[0], b); if (c <= bd) { bd = c; best = i; } });
+    if (best >= 0) { tracked[0].cur = blobs[best]; used[best] = true; }
+  } else if (tracked.length === 2) {
+    let best = [-1, -1], bc = Infinity;
+    for (let i = -1; i < blobs.length; i++) {
+      const ci = i < 0 ? gate : cost(tracked[0], blobs[i]);
+      if (ci > gate) continue;
+      for (let j = -1; j < blobs.length; j++) {
+        if (j >= 0 && j === i) continue;
+        const cj = j < 0 ? gate : cost(tracked[1], blobs[j]);
+        if (cj > gate) continue;
+        if (ci + cj < bc) { bc = ci + cj; best = [i, j]; }
+      }
+    }
+    best.forEach((bi, k) => { if (bi >= 0) { tracked[k].cur = blobs[bi]; used[bi] = true; } });
+  }
+  if (free.length) {
+    const rest = blobs.filter((b, i) => !used[i]).slice(0, free.length);
+    if (free.length === 2 && rest.length === 2) rest.sort((a, b) => a.x - b.x);
+    free.forEach((L, k) => { if (rest[k]) L.cur = rest[k]; });
+  }
+}
+
+function detectAndTrack(d, tAbs) {
+  const r = state.roi;
+  const x0 = r ? r.x0 : 0, y0 = r ? r.y0 : 0, x1 = r ? r.x1 : W, y1 = r ? r.y1 : H;
+  state.warn = '';
+  if (state.showMask) vis.fill(0);
+  const groups = new Map();
+  for (let k = 0; k < 2; k++) {
+    const L = leds[k];
+    L.cur = null;
+    if (k >= state.nLeds) continue;
+    if (!groups.has(L.metric)) groups.set(L.metric, []);
+    groups.get(L.metric).push(L);
+  }
+  for (const [metric, group] of groups) assign(group, findBlobs(d, METRICS[metric], x0, y0, x1, y1), tAbs);
+  for (let k = 0; k < state.nLeds; k++) {
+    const L = leds[k], b = L.cur;
+    if (b) {
+      const dt = tAbs - L.seen;
+      if (L.last && dt > 0 && dt < 0.25) {
+        L.vx = 0.5 * L.vx + 0.5 * (b.x - L.last.x) / dt;
+        L.vy = 0.5 * L.vy + 0.5 * (b.y - L.last.y) / dt;
+      } else { L.vx = L.vy = 0; }
+      L.last = { x: b.x, y: b.y }; L.seen = tAbs;
+      L.trail.push({ x: b.x, y: b.y, t: tAbs });
+    }
+    while (L.trail.length && (tAbs - L.trail[0].t > TRAIL_S || L.trail[0].t > tAbs)) L.trail.shift();
+  }
+}
+
+// ------------------------------------------------------------------ logging
+function pushRow(t, blank) {
+  data.t.push(t);
+  for (let k = 0; k < 2; k++) {
+    const b = (!blank && k < state.nLeds) ? leds[k].cur : null;
+    data.x[k].push(b ? b.x : NaN);
+    data.y[k].push(b ? b.y : NaN);
+  }
+}
+function logSample(tAbs) {
+  if (state.paused) return;
+  let n = data.t.length;
+  if (clock.t0 === null) clock.t0 = tAbs - (n ? data.t[n - 1] + 0.001 : 0);
+  const t = tAbs - clock.t0;
+  if (n && t < data.t[n - 1]) return;
+  if (clock.brk) { clock.brk = false; if (n) pushRow(t, true); }   // blank row: breaks the plotted line across a gap
+  pushRow(t, false);
+  n = data.t.length;
+  if (n > 1500000) { data.t.splice(0, 500000); for (let k = 0; k < 2; k++) { data.x[k].splice(0, 500000); data.y[k].splice(0, 500000); } }
+  dirty = true;
+}
+function clearData() {
+  data.t.length = 0;
+  for (let k = 0; k < 2; k++) { data.x[k].length = 0; data.y[k].length = 0; leds[k].period = null; }
+  clock.t0 = null; clock.brk = false;
+  charts.forEach(c => { c.init = false; });
+  dirty = true;
+}
+
+function processFrame(src, sw, sh, tAbs) {
+  setFrameSize(sw, sh);
+  pctx.drawImage(src, 0, 0, W, H);
+  const img = pctx.getImageData(0, 0, W, H);
+  haveFrame = true;
+  detectAndTrack(img.data, tAbs);
+  logSample(tAbs);
+  if (state.showMask) {
+    const d = img.data;
+    for (let i = 0, p = 0; i < vis.length; i++, p += 4) if (vis[i]) { d[p] = 255; d[p + 1] = 40; d[p + 2] = 210; }
+    vctx.putImageData(img, 0, 0);
+  } else {
+    vctx.drawImage(src, 0, 0, W, H);
+  }
+  drawOverlay();
+  const dt = tAbs - fpsLast;
+  if (dt > 0 && dt < 1) fps = fps ? fps * 0.9 + 0.1 / dt : 1 / dt;
+  fpsLast = tAbs; frameAbs = tAbs;
+}
+
+// ------------------------------------------------------------------ video overlay
+let drag = null, calPts = null, pointerPos = null, downPt = null;
+
+function label(text, x, y) {
+  vctx.font = '600 ' + Math.round(13 * ui) + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+  vctx.lineWidth = 3 * ui; vctx.strokeStyle = 'rgba(0,0,0,0.75)'; vctx.fillStyle = '#fff';
+  vctx.strokeText(text, x, y); vctx.fillText(text, x, y);
+}
+function drawOverlay() {
+  const c = vctx, u = ui;
+  c.save();
+  c.lineJoin = c.lineCap = 'round'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  const r = drag ? normRect(drag) : state.roi;
+  if (r) {
+    c.setLineDash([6 * u, 5 * u]); c.lineWidth = 1.5 * u; c.strokeStyle = 'rgba(255,255,255,0.8)';
+    c.strokeRect(r.x0 + 0.5, r.y0 + 0.5, r.x1 - r.x0 - 1, r.y1 - r.y0 - 1);
+    c.setLineDash([]);
+  }
+  let line = null;
+  if (state.mode === 'cal' && calPts && calPts.length === 1 && pointerPos) line = [calPts[0], pointerPos];
+  else if (state.scale) line = state.scale.line;
+  if (line) {
+    c.lineWidth = 1.5 * u; c.strokeStyle = 'rgba(255,255,255,0.85)';
+    c.beginPath(); c.moveTo(line[0].x, line[0].y); c.lineTo(line[1].x, line[1].y); c.stroke();
+    for (const p of line) { c.beginPath(); c.arc(p.x, p.y, 3 * u, 0, TAU); c.fillStyle = '#fff'; c.fill(); }
+    if (state.scale && line === state.scale.line) {
+      label(state.scale.len + ' ' + state.scale.unit, (line[0].x + line[1].x) / 2 + 8 * u, (line[0].y + line[1].y) / 2 - 10 * u);
+    }
+  }
+  for (let k = 0; k < state.nLeds; k++) {
+    const L = leds[k];
+    c.strokeStyle = VID_COL[k];
+    if (L.origin) {
+      const o = L.origin, a = 7 * u;
+      c.lineWidth = 1.5 * u;
+      c.beginPath(); c.moveTo(o.x - a, o.y); c.lineTo(o.x + a, o.y); c.moveTo(o.x, o.y - a); c.lineTo(o.x, o.y + a); c.stroke();
+    }
+    if (state.showTrail && L.trail.length > 1) {
+      c.globalAlpha = 0.65; c.lineWidth = 1.5 * u;
+      c.beginPath();
+      let prev = null;
+      for (const p of L.trail) {
+        if (prev && p.t - prev.t < 0.2) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y);
+        prev = p;
+      }
+      c.stroke(); c.globalAlpha = 1;
+    }
+    const b = L.cur;
+    if (b) {
+      const rad = Math.max(9 * u, Math.sqrt(b.area / Math.PI) + 5 * u), t = 6 * u;
+      c.lineWidth = 2 * u;
+      c.beginPath(); c.arc(b.x, b.y, rad, 0, TAU);
+      c.moveTo(b.x - rad - t, b.y); c.lineTo(b.x - rad, b.y); c.moveTo(b.x + rad, b.y); c.lineTo(b.x + rad + t, b.y);
+      c.moveTo(b.x, b.y - rad - t); c.lineTo(b.x, b.y - rad); c.moveTo(b.x, b.y + rad); c.lineTo(b.x, b.y + rad + t);
+      c.stroke();
+      label(LED_NAMES[k], b.x + rad + 5 * u, b.y - rad - 4 * u);
+    }
+  }
+  c.restore();
+}
+function drawIdle() {
+  vctx.fillStyle = '#000'; vctx.fillRect(0, 0, W, H);
+  vctx.fillStyle = '#8a8a8a'; vctx.textAlign = 'center'; vctx.textBaseline = 'middle';
+  vctx.font = Math.round(16 * ui) + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+  vctx.fillText('Start the camera, open a video file, or run the simulation.', W / 2, H / 2);
+}
+function refreshView() {
+  if (haveFrame) { vctx.drawImage(proc, 0, 0); drawOverlay(); } else drawIdle();
+}
+
+// ------------------------------------------------------------------ pointer tools on the video
+function canvasPoint(e) {
+  const r = view.getBoundingClientRect();
+  const s = Math.min(r.width / W, r.height / H);
+  const ox = (r.width - W * s) / 2, oy = (r.height - H * s) / 2;
+  return { x: clamp((e.clientX - r.left - ox) / s, 0, W), y: clamp((e.clientY - r.top - oy) / s, 0, H) };
+}
+function normRect(d) {
+  return { x0: Math.floor(Math.min(d.ax, d.bx)), y0: Math.floor(Math.min(d.ay, d.by)),
+           x1: Math.ceil(Math.max(d.ax, d.bx)), y1: Math.ceil(Math.max(d.ay, d.by)) };
+}
+function setMode(m) {
+  state.mode = m; drag = null; calPts = m === 'cal' ? [] : null;
+  $('stage').classList.toggle('pick', !!m);
+  $('btnRoi').classList.toggle('on', m === 'roi');
+  $('btnCal').classList.toggle('on', m === 'cal');
+  clearTimeout(hintTimer); setHint(); refreshView();
+}
+function lockLed(i, p) {
+  const L = leds[i], O = leds[1 - i];
+  if (state.nLeds === 2 && O.metric === L.metric && O.last &&
+      Math.hypot(O.last.x - p.x, O.last.y - p.y) < 0.03 * Math.hypot(W, H) + 10) {
+    // the other LED currently sits on this spot: hand it the track this LED had
+    O.last = L.last; O.vx = L.vx; O.vy = L.vy; O.seen = L.seen; O.trail = [];
+  }
+  L.last = { x: p.x, y: p.y }; L.vx = L.vy = 0; L.seen = frameAbs; L.trail = [];
+}
+view.addEventListener('pointerdown', e => {
+  const p = canvasPoint(e); downPt = p;
+  if (state.mode === 'roi') { view.setPointerCapture(e.pointerId); drag = { ax: p.x, ay: p.y, bx: p.x, by: p.y }; }
+});
+view.addEventListener('pointermove', e => {
+  pointerPos = canvasPoint(e);
+  if (drag) { drag.bx = pointerPos.x; drag.by = pointerPos.y; refreshView(); }
+  else if (state.mode === 'cal' && calPts && calPts.length === 1) refreshView();
+});
+view.addEventListener('pointerup', e => {
+  const p = canvasPoint(e);
+  if (state.mode === 'roi' && drag) {
+    drag.bx = p.x; drag.by = p.y;
+    const r = normRect(drag);
+    if (r.x1 - r.x0 >= 8 && r.y1 - r.y0 >= 8) {
+      state.roi = r; $('btnRoiClear').disabled = false; setMode(null);
+    } else { drag = null; flash('That region is too small. Drag a larger rectangle.'); refreshView(); }
+  } else if (state.mode === 'cal' && calPts) {
+    calPts.push(p);
+    if (calPts.length === 2) finishCal(); else refreshView();
+  } else if (!state.mode && downPt && Math.hypot(p.x - downPt.x, p.y - downPt.y) < 6 * ui) {
+    lockLed(e.shiftKey && state.nLeds === 2 ? 1 : 0, p);
+  }
+  downPt = null;
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && state.mode) setMode(null); });
+
+// ------------------------------------------------------------------ units
+function finishCal() {
+  const len = parseFloat($('calLen').value), unit = $('calUnit').value;
+  const [a, b] = calPts, dist = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0)) { setMode(null); flash('Enter the known length first, then pick the two points.'); return; }
+  if (dist < 5) { setMode(null); flash('The two points are too close together.'); return; }
+  state.scale = { perPx: len / dist, unit, line: [a, b], len, dist };
+  setMode(null); updateUnits();
+}
+function updateUnits() {
+  const u = unitLabel();
+  $('unitX').textContent = '(' + u + ')'; $('unitY').textContent = '(' + u + ')';
+  $('btnCalReset').disabled = !state.scale;
+  $('calInfo').textContent = state.scale
+    ? '1 px = ' + state.scale.perPx.toPrecision(4) + ' ' + u + ' (' + state.scale.len + ' ' + u + ' spans ' + state.scale.dist.toFixed(1) + ' px).'
+    : 'Not calibrated: positions are in pixels.';
+  charts.forEach(c => { c.init = false; });
+  dirty = true;
+}
+function windowStart() {
+  const n = data.t.length;
+  if (!n) return 0;
+  return state.windowS > 0 ? lowerBound(data.t, data.t[n - 1] - state.windowS) : 0;
+}
+function zero(kind) {
+  let any = false;
+  for (let k = 0; k < state.nLeds; k++) {
+    const L = leds[k];
+    if (kind === 'here') { if (L.cur) { L.origin = { x: L.cur.x, y: L.cur.y }; any = true; } }
+    else {
+      let sx = 0, sy = 0, c = 0;
+      for (let i = windowStart(); i < data.t.length; i++) { const x = data.x[k][i]; if (x === x) { sx += x; sy += data.y[k][i]; c++; } }
+      if (c) { L.origin = { x: sx / c, y: sy / c }; any = true; }
+    }
+  }
+  if (!any) flash(kind === 'here' ? 'No LED is being tracked right now.' : 'No samples in the plotted window yet.');
+  updateUnits(); refreshView();
+}
+
+// ------------------------------------------------------------------ plots
+class StripChart {
+  constructor(canvas, tip, key) {
+    this.c = canvas; this.ctx = canvas.getContext('2d'); this.tip = tip; this.key = key;
+    this.w = this.h = 0; this.dpr = 1; this.lo = 0; this.hi = 1; this.init = false; this.rows = null;
+    canvas.addEventListener('pointermove', e => { hoverX = e.clientX - canvas.getBoundingClientRect().left; dirty = true; });
+    canvas.addEventListener('pointerleave', () => { hoverX = null; dirty = true; });
+    new ResizeObserver(() => { this.resize(); dirty = true; }).observe(canvas);
+    this.resize();
+  }
+  resize() {
+    const r = this.c.getBoundingClientRect();
+    this.dpr = window.devicePixelRatio || 1;
+    this.w = r.width; this.h = r.height;
+    this.c.width = Math.max(1, Math.round(r.width * this.dpr));
+    this.c.height = Math.max(1, Math.round(r.height * this.dpr));
+  }
+  draw() {
+    const ctx = this.ctx, w = this.w, h = this.h;
+    if (w < 80 || h < 60) return;
+    const FONT = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const mL = 58, mR = 30, mT = 8, mB = 24, pw = w - mL - mR, ph = h - mT - mB;
+    const n = data.t.length, tEnd = n ? data.t[n - 1] : 0;
+    let t0, t1;
+    if (state.windowS > 0) { t1 = Math.max(tEnd, state.windowS); t0 = t1 - state.windowS; }
+    else { t0 = n ? data.t[0] : 0; t1 = Math.max(tEnd, t0 + 5); }
+    const i0 = Math.max(0, lowerBound(data.t, t0) - 1);
+    const nL = state.nLeds, src = this.key === 'x' ? data.x : data.y;
+    const sgn = this.key === 'x' ? K() : -K();
+    const off = [0, 1].map(k => (this.key === 'x' ? originOf(k).x : originOf(k).y));
+
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < nL; k++) {
+      const a = src[k], o = off[k];
+      for (let i = i0; i < n; i++) { const v = (a[i] - o) * sgn; if (v < lo) lo = v; if (v > hi) hi = v; }
+    }
+    if (lo <= hi) {
+      const minSpan = 10 * K();
+      let span = hi - lo;
+      if (span < minSpan) { const c = (lo + hi) / 2; lo = c - minSpan / 2; hi = c + minSpan / 2; span = minSpan; }
+      const tl = lo - 0.08 * span, th = hi + 0.08 * span;
+      if (!this.init) { this.lo = tl; this.hi = th; this.init = true; }
+      else {   // grow at once, shrink slowly, so the axis does not jitter
+        this.lo = tl < this.lo ? tl : this.lo + (tl - this.lo) * 0.04;
+        this.hi = th > this.hi ? th : this.hi + (th - this.hi) * 0.04;
+      }
+    }
+    const yLo = this.lo, yHi = this.hi;
+    const X = t => mL + (t - t0) / (t1 - t0) * pw;
+    const Y = v => mT + (yHi - v) / (yHi - yLo) * ph;
+
+    ctx.font = FONT; ctx.lineWidth = 1;
+    if (this.init) {
+      const ys = niceStep(yHi - yLo, Math.max(2, Math.floor(ph / 42)));
+      const dec = Math.max(0, -Math.floor(Math.log10(ys) + 1e-9));
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let v = Math.ceil(yLo / ys) * ys; v <= yHi + ys * 1e-6; v += ys) {
+        const y = Math.round(Y(v)) + 0.5;
+        ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(mL, y); ctx.lineTo(mL + pw, y); ctx.stroke();
+        ctx.fillStyle = C.ink2; ctx.fillText((Math.abs(v) < ys * 1e-6 ? 0 : v).toFixed(dec), mL - 8, y);
+      }
+    } else {
+      ctx.fillStyle = C.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('No LED tracked yet', mL + pw / 2, mT + ph / 2);
+    }
+    const xs = niceStep(t1 - t0, Math.max(2, Math.floor(pw / 80)));
+    const xdec = Math.max(0, -Math.floor(Math.log10(xs) + 1e-9));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = C.ink2; ctx.strokeStyle = C.axis;
+    for (let t = Math.ceil(t0 / xs - 1e-9) * xs; t <= t1 + xs * 1e-6; t += xs) {
+      const x = Math.round(X(t)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, mT + ph); ctx.lineTo(x, mT + ph + 4); ctx.stroke();
+      ctx.fillText(t.toFixed(xdec), x, mT + ph + 7);
+    }
+    ctx.beginPath(); ctx.moveTo(mL, mT + ph + 0.5); ctx.lineTo(mL + pw, mT + ph + 0.5); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.fillText('s', mL + pw + 16, mT + ph + 7);
+
+    // series
+    ctx.save();
+    ctx.beginPath(); ctx.rect(mL, mT - 3, pw + 1, ph + 6); ctx.clip();
+    ctx.lineWidth = 2; ctx.lineJoin = ctx.lineCap = 'round';
+    const ends = [], decim = (n - i0) > 3 * pw;
+    for (let k = 0; k < nL; k++) {
+      const a = src[k], o = off[k];
+      let pen = false, lastV = NaN, lastT = 0;
+      ctx.strokeStyle = C.series[k]; ctx.beginPath();
+      if (!decim) {
+        for (let i = i0; i < n; i++) {
+          const v = (a[i] - o) * sgn;
+          if (v !== v) { pen = false; continue; }
+          const x = X(data.t[i]), y = Y(v);
+          if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+          lastV = v; lastT = data.t[i];
+        }
+      } else {   // many samples per pixel: draw the min/max envelope of each pixel column
+        let col = 0, mn = 0, mx = 0, fv = 0, lv = 0, open = false;
+        const flush = () => {
+          if (!open) return;
+          const x = mL + col + 0.5;
+          if (pen) ctx.lineTo(x, Y(fv)); else { ctx.moveTo(x, Y(fv)); pen = true; }
+          ctx.lineTo(x, Y(mn)); ctx.lineTo(x, Y(mx)); ctx.lineTo(x, Y(lv));
+          open = false;
+        };
+        for (let i = i0; i < n; i++) {
+          const v = (a[i] - o) * sgn;
+          if (v !== v) { flush(); pen = false; continue; }
+          const cidx = Math.floor((data.t[i] - t0) / (t1 - t0) * pw);
+          if (!open || cidx !== col) { flush(); col = cidx; mn = mx = fv = v; open = true; }
+          if (v < mn) mn = v; if (v > mx) mx = v;
+          lv = v; lastV = v; lastT = data.t[i];
+        }
+        flush();
+      }
+      ctx.stroke();
+      if (lastV === lastV && lastT >= t0) ends.push({ k, x: X(lastT), y: clamp(Y(lastV), mT, mT + ph) });
+    }
+    ctx.restore();
+
+    // end markers and direct labels
+    ends.sort((p, q) => p.y - q.y);
+    let prevY = -Infinity;
+    for (const e of ends) {
+      ctx.fillStyle = C.surface; ctx.beginPath(); ctx.arc(e.x, e.y, 5.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = C.series[e.k]; ctx.beginPath(); ctx.arc(e.x, e.y, 3.5, 0, TAU); ctx.fill();
+      if (nL > 1) {
+        const ly = Math.max(e.y, prevY + 13); prevY = ly;
+        ctx.fillStyle = C.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '600 ' + FONT; ctx.fillText(LED_NAMES[e.k], e.x + 9, ly); ctx.font = FONT;
+      }
+    }
+
+    // crosshair and tooltip, shared by both plots
+    let shown = false;
+    if (hoverX !== null && n && hoverX >= mL && hoverX <= mL + pw) {
+      const th = t0 + (hoverX - mL) / pw * (t1 - t0);
+      let i = lowerBound(data.t, th);
+      if (i >= n) i = n - 1;
+      if (i > 0 && th - data.t[i - 1] < data.t[i] - th) i--;
+      const x = X(data.t[i]);
+      if (x >= mL - 1 && x <= mL + pw + 1) {
+        const xr = Math.round(x) + 0.5;
+        ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(xr, mT); ctx.lineTo(xr, mT + ph); ctx.stroke();
+        const vals = [];
+        for (let k = 0; k < nL; k++) {
+          const v = (src[k][i] - off[k]) * sgn;
+          vals.push(v);
+          if (v !== v) continue;
+          const y = Y(v);
+          if (y < mT || y > mT + ph) continue;
+          ctx.fillStyle = C.surface; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, TAU); ctx.fill();
+          ctx.fillStyle = C.series[k]; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, TAU); ctx.fill();
+        }
+        this.showTip(x, data.t[i], vals);
+        shown = true;
+      }
+    }
+    if (!shown) this.tip.hidden = true;
+  }
+  showTip(x, t, vals) {
+    if (!this.rows) {
+      const tt = document.createElement('div'); tt.className = 'tt';
+      this.tip.appendChild(tt);
+      this.rows = { tt, r: [0, 1].map(k => {
+        const row = document.createElement('div'); row.className = 'tr';
+        const key = document.createElement('i'); key.className = 'key ' + (k ? 'b' : 'a');
+        const b = document.createElement('b'), s = document.createElement('span');
+        s.textContent = 'LED ' + LED_NAMES[k];
+        row.append(key, b, s); this.tip.appendChild(row);
+        return { row, b };
+      }) };
+    }
+    const u = unitLabel(), d = decimals();
+    this.rows.tt.textContent = 't = ' + t.toFixed(3) + ' s';
+    this.rows.r.forEach((r, k) => {
+      r.row.hidden = k >= vals.length;
+      if (k < vals.length) r.b.textContent = vals[k] === vals[k] ? vals[k].toFixed(d) + ' ' + u : 'not seen';
+    });
+    const flip = x > this.w - 170;
+    this.tip.classList.toggle('flip', flip);
+    this.tip.style.left = (flip ? x - 12 : x + 12) + 'px';
+    this.tip.hidden = false;
+  }
+}
+const charts = [new StripChart($('plotX'), $('tipX'), 'x'), new StripChart($('plotY'), $('tipY'), 'y')];
+function drawPlots() { charts.forEach(c => c.draw()); }
+
+// ------------------------------------------------------------------ readouts
+// Period from upward zero crossings (with hysteresis) of the axis that moves most, over the plotted window.
+function estimatePeriod(k) {
+  const n = data.t.length, i0 = windowStart();
+  if (n - i0 < 20) return null;
+  let best = null, bestVar = 0, bestMean = 0;
+  for (const a of [data.x[k], data.y[k]]) {
+    let s = 0, s2 = 0, c = 0;
+    for (let i = i0; i < n; i++) { const v = a[i]; if (v === v) { s += v; s2 += v * v; c++; } }
+    if (c < 20) continue;
+    const m = s / c, va = s2 / c - m * m;
+    if (va > bestVar) { bestVar = va; best = a; bestMean = m; }
+  }
+  if (!best || bestVar < 0.25) return null;
+  const hys = 0.3 * Math.sqrt(bestVar);
+  let armed = false, prev = null;
+  const gaps = [];
+  for (let i = i0 + 1; i < n; i++) {
+    const a = best[i - 1] - bestMean, b = best[i] - bestMean;
+    if (b !== b) continue;
+    if (b < -hys) armed = true;
+    if (armed && a < 0 && b >= 0) {
+      const tc = data.t[i - 1] + (0 - a) / (b - a) * (data.t[i] - data.t[i - 1]);
+      if (prev !== null) gaps.push(tc - prev);
+      prev = tc; armed = false;
+    }
+  }
+  if (!gaps.length) return null;
+  // Average the intervals close to the median one, so a crossing missed in a
+  // beat node or during a dropout does not stretch the result.
+  const med = gaps.slice().sort((p, q) => p - q)[gaps.length >> 1];
+  let s = 0, c = 0;
+  for (const g of gaps) if (Math.abs(g - med) < 0.15 * med) { s += g; c++; }
+  return s / c;
+}
+function updateReadouts() {
+  const n = data.t.length, u = unitLabel(), d = decimals(), s = K();
+  $('chFps').textContent = state.sourceKind ? fps.toFixed(0) : '0';
+  $('chT').textContent = (n ? data.t[n - 1] : 0).toFixed(2);
+  $('chN').textContent = n.toLocaleString('en-US');
+  $('chPaused').hidden = !state.paused;
+  $('chWarn').hidden = !state.warn; $('chWarn').textContent = state.warn;
+  for (let k = 0; k < 2; k++) {
+    const N = LED_NAMES[k], L = leds[k], on = k < state.nLeds, b = on ? L.cur : null, st = $('st' + N);
+    $('led' + N).classList.toggle('off', !on);
+    st.textContent = !on ? 'off' : b ? 'tracking' : 'searching';
+    st.classList.toggle('ok', !!b);
+    if (b) {
+      const o = originOf(k);
+      $('x' + N).textContent = ((b.x - o.x) * s).toFixed(d) + ' ' + u;
+      $('y' + N).textContent = ((o.y - b.y) * s).toFixed(d) + ' ' + u;
+      $('sp' + N).textContent = b.area + ' px, peak ' + b.peak;
+    } else {
+      $('x' + N).textContent = '-'; $('y' + N).textContent = '-'; $('sp' + N).textContent = '-';
+    }
+    $('T' + N).textContent = on && L.period ? L.period.toFixed(3) + ' s (' + (1 / L.period).toFixed(3) + ' Hz)' : '-';
+  }
+}
+let lastUi = 0, lastPeriod = 0;
+function renderLoop(now) {
+  if (dirty) { dirty = false; drawPlots(); }
+  if (now - lastUi > 120) { lastUi = now; updateReadouts(); }
+  if (now - lastPeriod > 500) { lastPeriod = now; for (let k = 0; k < state.nLeds; k++) leds[k].period = estimatePeriod(k); }
+  requestAnimationFrame(renderLoop);
+}
+
+// ------------------------------------------------------------------ sources
+let stream = null, loopToken = 0, fileUrl = null, cameras = [];
+
+function setSource(kind, text) {
+  state.sourceKind = kind; state.sourceLabel = text;
+  $('chSource').textContent = text;
+  $('btnStop').disabled = !kind;
+  $('btnSim').classList.toggle('on', kind === 'sim');
+}
+function srcMsg(text) { const el = $('srcMsg'); el.hidden = !text; el.textContent = text || ''; }
+
+function stopSource() {
+  loopToken++;
+  if (stream) { stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }
+  video.pause(); video.onended = video.onerror = null;
+  if (video.srcObject) video.srcObject = null;
+  if (fileUrl) { URL.revokeObjectURL(fileUrl); fileUrl = null; video.removeAttribute('src'); video.load(); }
+  $('expBox').hidden = true;
+  fps = 0; fpsLast = 0;
+  clock.t0 = null; clock.brk = true;      // the next source continues the time axis after a gap
+  for (const L of leds) { L.last = null; L.cur = null; L.trail = []; }
+  setSource(null, 'No source');
+}
+
+// Frame timestamps for a live stream: the capture time when the browser reports
+// a sane one, otherwise the presentation time.
+function makeStreamClock() {
+  let mode = null, off = 0;
+  return (now, meta) => {
+    const pres = meta && meta.presentationTime != null ? meta.presentationTime : now;
+    const cap = meta ? meta.captureTime : undefined;
+    if (mode === null) { mode = cap > 0 ? 'cap' : 'pres'; if (mode === 'cap') off = pres - cap; }
+    if (mode === 'cap') {
+      if (cap > 0 && Math.abs(pres - cap - off) < 250) { off += 0.05 * (pres - cap - off); return cap / 1000; }
+      mode = 'pres';
+    }
+    return (pres - off) / 1000;
+  };
+}
+function runVideoLoop(kind) {
+  const token = ++loopToken, streamClock = makeStreamClock();
+  const rvfc = typeof video.requestVideoFrameCallback === 'function';
+  const schedule = () => { if (rvfc) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(t => onFrame(t, null)); };
+  const onFrame = (now, meta) => {
+    if (token !== loopToken) return;
+    if (video.videoWidth && video.readyState >= 2) {
+      const tAbs = kind === 'file' ? (meta ? meta.mediaTime : video.currentTime) : streamClock(now, meta);
+      processFrame(video, video.videoWidth, video.videoHeight, tAbs);
+    }
+    schedule();
+  };
+  schedule();
+}
+
+async function startStream(s, text) {
+  stream = s;
+  video.srcObject = s;
+  try { await video.play(); } catch (e) { /* playback starts once frames arrive */ }
+  setSource('camera', text);
+  runVideoLoop('stream');
+}
+
+function isPreferred(label) { return PREFERRED_CAMERA.test(label) && !NOT_PREFERRED.test(label); }
+async function refreshCameras() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { return; }
+  cameras = devs.filter(d => d.kind === 'videoinput' && d.deviceId);
+  const sel = $('camSel'), keep = sel.value;
+  sel.textContent = '';
+  const def = document.createElement('option'); def.value = ''; def.textContent = 'Default camera'; sel.appendChild(def);
+  cameras.forEach((d, i) => {
+    const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'Camera ' + (i + 1);
+    sel.appendChild(o);
+  });
+  if (cameras.some(d => d.deviceId === keep)) sel.value = keep;
+  else { const p = cameras.find(d => isPreferred(d.label)); if (p) sel.value = p.deviceId; }
+}
+function openCamera(id) {
+  const [w, h] = $('resSel').value.split('x').map(Number);
+  const v = { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 60 } };
+  if (id) v.deviceId = { exact: id };
+  return navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+}
+async function startCamera() {
+  srcMsg('');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    srcMsg('This page cannot reach the camera from here. Open it in Chrome, or serve the folder on localhost (see the README).');
+    return;
+  }
+  stopSource();
+  const token = loopToken;
+  const chosen = $('camSel').value;
+  let s;
+  try {
+    s = await openCamera(chosen);
+    await refreshCameras();        // labels are only visible once permission is granted
+    if (!chosen) {                 // first run: the browser picked a camera, switch to the USB one if it is there
+      const pref = cameras.find(d => isPreferred(d.label));
+      const cur = s.getVideoTracks()[0].getSettings().deviceId;
+      if (pref && pref.deviceId !== cur) {
+        s.getTracks().forEach(t => t.stop());
+        try { s = await openCamera(pref.deviceId); } catch (e) { s = await openCamera(''); }
+      }
+    }
+  } catch (e) {
+    srcMsg(e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access for this page in the browser, then try again.'
+      : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'That camera was not found. Check the USB cable and pick a camera from the list.'
+      : e.name === 'NotReadableError' ? 'The camera is busy. Close other applications that use it, then try again.'
+      : 'Could not start the camera: ' + e.message);
+    return;
+  }
+  if (token !== loopToken) { s.getTracks().forEach(t => t.stop()); return; }
+  const track = s.getVideoTracks()[0], set = track.getSettings();
+  if (set.deviceId && cameras.some(d => d.deviceId === set.deviceId)) $('camSel').value = set.deviceId;
+  track.onended = () => { stopSource(); srcMsg('The camera stopped. Check the cable, then start it again.'); };
+  setupExposure(track);
+  await startStream(s, (track.label || 'Camera') + (set.width ? ', ' + set.width + ' x ' + set.height : ''));
+}
+
+// Manual exposure, shown only when the camera and the browser expose it.
+function setupExposure(track) {
+  let caps = {};
+  try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) { caps = {}; }
+  const et = caps.exposureTime, modes = caps.exposureMode || [];
+  if (!et || !(et.max > et.min) || !modes.includes('manual')) { $('expBox').hidden = true; return; }
+  const set = track.getSettings(), sl = $('expTime');
+  sl.min = et.min; sl.max = et.max; sl.step = et.step || 1;
+  sl.value = set.exposureTime || et.min;
+  $('expAuto').checked = set.exposureMode !== 'manual';
+  const show = () => { $('expOut').textContent = (sl.value / 10).toFixed(1) + ' ms'; sl.disabled = $('expAuto').checked; };
+  const apply = () => {
+    show();
+    const adv = $('expAuto').checked ? { exposureMode: 'continuous' } : { exposureMode: 'manual', exposureTime: +sl.value };
+    track.applyConstraints({ advanced: [adv] }).catch(() => srcMsg('The camera refused that exposure setting.'));
+  };
+  sl.oninput = apply; $('expAuto').onchange = apply;
+  show();
+  $('expBox').hidden = false;
+}
+
+function startFile(file) {
+  srcMsg('');
+  stopSource();
+  fileUrl = URL.createObjectURL(file);
+  video.src = fileUrl; video.loop = false; video.muted = true;
+  const name = file.name || 'video';
+  video.onended = () => { $('chSource').textContent = 'Video ended: ' + name; };
+  video.onerror = () => { stopSource(); srcMsg('The browser could not decode this video. MP4 (H.264) and WebM files work best.'); };
+  setSource('file', 'Video: ' + name);
+  runVideoLoop('file');
+  video.play().catch(() => {});
+}
+
+// ------------------------------------------------------------------ simulation (demo source, not a measurement)
+const SIM_W = 960, SIM_H = 540;
+const SIM = { L: 380, py: 46, sep: 260, th0: 0.22, f1: 0.80, f2: 0.90, gamma: 0.012 };
+const simCanvas = document.createElement('canvas');
+simCanvas.width = SIM_W; simCanvas.height = SIM_H;
+const sctx = simCanvas.getContext('2d');
+
+// Two identical pendula joined by a weak spring: sum and difference of the two normal modes.
+function simTruth(t, n) {
+  const e = Math.exp(-SIM.gamma * t), c1 = Math.cos(TAU * SIM.f1 * t), c2 = Math.cos(TAU * SIM.f2 * t);
+  const th = n === 1 ? [SIM.th0 * e * c1] : [0.5 * SIM.th0 * e * (c1 + c2), 0.5 * SIM.th0 * e * (c1 - c2)];
+  return th.map((a, i) => {
+    const px = n === 1 ? SIM_W / 2 : SIM_W / 2 + (i ? 0.5 : -0.5) * SIM.sep;
+    return { px, x: px + SIM.L * Math.sin(a), y: SIM.py + SIM.L * Math.cos(a), sx: px + 0.45 * SIM.L * Math.sin(a), sy: SIM.py + 0.45 * SIM.L * Math.cos(a) };
+  });
+}
+function simDraw(t, n) {
+  const c = sctx, P = simTruth(t, n);
+  c.fillStyle = '#06080a'; c.fillRect(0, 0, SIM_W, SIM_H);
+  c.fillStyle = '#23282e'; c.fillRect(SIM_W / 2 - 260, SIM.py - 10, 520, 10);
+  c.lineCap = 'round';
+  if (n === 2) {
+    c.strokeStyle = '#2b3239'; c.lineWidth = 1.5; c.beginPath();
+    const a = P[0], b = P[1], turns = 14;
+    c.moveTo(a.sx, a.sy);
+    for (let i = 1; i < turns; i++) {
+      const f = i / turns;
+      c.lineTo(a.sx + (b.sx - a.sx) * f, a.sy + (b.sy - a.sy) * f + (i % 2 ? -5 : 5));
+    }
+    c.lineTo(b.sx, b.sy); c.stroke();
+  }
+  for (const p of P) {
+    c.strokeStyle = '#30363d'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(p.px, SIM.py); c.lineTo(p.x, p.y); c.stroke();
+    c.fillStyle = '#1b1f24'; c.strokeStyle = '#333a42';
+    c.beginPath(); c.arc(p.x, p.y, 17, 0, TAU); c.fill(); c.stroke();
+    const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 14);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, '#fff3c4');
+    g.addColorStop(0.5, 'rgba(255,190,80,0.55)'); g.addColorStop(1, 'rgba(255,160,40,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, 14, 0, TAU); c.fill();
+  }
+  c.fillStyle = '#3a424c'; c.font = '600 13px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillText('SIMULATION: ' + (n === 2 ? 'two coupled pendula' : 'single pendulum') + ' (not camera data)', 16, SIM_H - 16);
+}
+function startSim() {
+  srcMsg('');
+  stopSource();
+  const token = loopToken, start = performance.now() / 1000;
+  setSource('sim', 'Simulation (not camera data)');
+  const tick = now => {
+    if (token !== loopToken) return;
+    const t = now / 1000;
+    simDraw(Math.max(0, t - start), state.nLeds);
+    processFrame(simCanvas, SIM_W, SIM_H, t);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+// Runs the detector on synthetic frames with known LED positions and reports the error.
+function selfTest() {
+  stopSource();
+  const keep = { n: state.nLeds, thr: state.thr, minArea: state.minArea, roi: state.roi, mask: state.showMask, met: leds.map(L => L.metric) };
+  state.thr = 200; state.minArea = 3; state.roi = null; state.showMask = false;
+  setFrameSize(SIM_W, SIM_H);
+  const out = [];
+  for (const nL of [1, 2]) {
+    state.nLeds = nL;
+    leds.forEach(L => { L.metric = 'any'; L.last = null; L.cur = null; L.trail = []; });
+    let se = 0, cnt = 0, miss = 0, worst = 0;
+    const frames = 600;
+    for (let f = 0; f < frames; f++) {
+      const ts = f / 60;
+      simDraw(ts, nL);
+      pctx.drawImage(simCanvas, 0, 0);
+      detectAndTrack(pctx.getImageData(0, 0, W, H).data, 1000 + ts);
+      const truth = simTruth(ts, nL);
+      for (let k = 0; k < nL; k++) {
+        const b = leds[k].cur;
+        if (!b) { miss++; continue; }
+        const err = Math.hypot(b.x - truth[k].x, b.y - truth[k].y);
+        se += err * err; cnt++; if (err > worst) worst = err;
+      }
+    }
+    const rms = Math.sqrt(se / Math.max(1, cnt));
+    out.push({ leds: nL, frames, rms, worst, miss, pass: miss === 0 && rms < 0.3 && worst < 1 });
+  }
+  state.nLeds = keep.n; state.thr = keep.thr; state.minArea = keep.minArea; state.showMask = keep.mask;
+  leds.forEach((L, k) => { L.metric = keep.met[k]; L.last = null; L.cur = null; L.trail = []; });
+  haveFrame = false; refreshView();
+  return { pass: out.every(o => o.pass), runs: out };
+}
+
+// ------------------------------------------------------------------ threshold helper
+function autoThreshold() {
+  if (!haveFrame) { flash('Start a source first.'); return; }
+  const d = pctx.getImageData(0, 0, W, H).data, r = state.roi;
+  const x0 = r ? r.x0 : 0, y0 = r ? r.y0 : 0, x1 = r ? r.x1 : W, y1 = r ? r.y1 : H;
+  let best = null;
+  for (const metric of new Set(leds.slice(0, state.nLeds).map(L => L.metric))) {
+    const mode = METRICS[metric], hist = new Uint32Array(256);
+    let total = 0;
+    for (let y = y0; y < y1; y++) {
+      let p = (y * W + x0) * 4;
+      for (let x = x0; x < x1; x++, p += 4) { const v = metricVal(mode, d[p], d[p + 1], d[p + 2]); hist[v > 0 ? v : 0]++; total++; }
+    }
+    let peak = 255; while (peak > 0 && !hist[peak]) peak--;
+    let acc = 0, bg = 0;
+    for (; bg < 255; bg++) { acc += hist[bg]; if (acc >= 0.99 * total) break; }
+    if (peak - bg < 20) continue;
+    const t = Math.min(Math.round(bg + 0.5 * (peak - bg)), peak - 8);
+    best = best === null ? t : Math.min(best, t);
+  }
+  if (best === null) { flash('No bright spot stands out from the background. Dim the room lights or lower the camera exposure.'); return; }
+  setThreshold(best);
+}
+function setThreshold(v) {
+  state.thr = clamp(Math.round(v), 5, 254);
+  $('thr').value = state.thr; $('thrOut').textContent = state.thr;
+}
+
+// ------------------------------------------------------------------ export
+function saveCsv() {
+  const n = data.t.length;
+  if (!n) { flash('Nothing has been recorded yet.'); return; }
+  const u = unitLabel(), s = K(), d = decimals() + 1;
+  const useB = data.x[1].some(v => v === v), nL = useB ? 2 : 1;
+  const out = [
+    '# Pendulum Tracker export',
+    '# saved: ' + new Date().toISOString(),
+    '# source: ' + state.sourceLabel,
+    '# frame: ' + W + ' x ' + H + ' px',
+    '# scale: ' + (state.scale ? '1 px = ' + s.toPrecision(6) + ' ' + u : 'not calibrated, displacements are in px'),
+  ];
+  for (let k = 0; k < nL; k++) { const o = originOf(k); out.push('# origin ' + LED_NAMES[k] + ' (col, row in px): ' + o.x.toFixed(2) + ', ' + o.y.toFixed(2)); }
+  out.push('# col, row: raw image pixels from the top-left corner, row increases downward');
+  out.push('# x, y: displacement from the origin, x to the right, y upward');
+  const head = ['t_s'];
+  for (let k = 0; k < nL; k++) { const N = LED_NAMES[k]; head.push(N + '_col_px', N + '_row_px', N + '_x_' + u, N + '_y_' + u); }
+  out.push(head.join(','));
+  for (let i = 0; i < n; i++) {
+    const row = [data.t[i].toFixed(4)];
+    let any = false;
+    for (let k = 0; k < nL; k++) {
+      const x = data.x[k][i], y = data.y[k][i];
+      if (x === x) { const o = originOf(k); any = true; row.push(x.toFixed(2), y.toFixed(2), ((x - o.x) * s).toFixed(d), ((o.y - y) * s).toFixed(d)); }
+      else row.push('', '', '', '');
+    }
+    if (any) out.push(row.join(','));
+  }
+  const p = v => String(v).padStart(2, '0'), now = new Date();
+  const name = 'pendulum_' + now.getFullYear() + p(now.getMonth() + 1) + p(now.getDate()) + '_' + p(now.getHours()) + p(now.getMinutes()) + p(now.getSeconds()) + '.csv';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out.join('\n') + '\n'], { type: 'text/csv' }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ------------------------------------------------------------------ controls
+function setLedCount(n) {
+  state.nLeds = n;
+  $('n1').classList.toggle('on', n === 1); $('n2').classList.toggle('on', n === 2);
+  $('rowB').style.opacity = n === 2 ? 1 : 0.4; $('metB').disabled = n !== 2;
+  $('legB').hidden = n !== 2;
+  leds.forEach(L => { L.last = null; L.cur = null; L.trail = []; });
+  updateSwap();
+  charts.forEach(c => { c.init = false; });
+  dirty = true;
+}
+function updateSwap() { $('btnSwap').disabled = !(state.nLeds === 2 && leds[0].metric === leds[1].metric); }
+
+$('n1').onclick = () => setLedCount(1);
+$('n2').onclick = () => setLedCount(2);
+$('metA').onchange = e => { leds[0].metric = e.target.value; leds[0].last = null; updateSwap(); };
+$('metB').onchange = e => { leds[1].metric = e.target.value; leds[1].last = null; updateSwap(); };
+$('thr').oninput = e => setThreshold(+e.target.value);
+$('minArea').oninput = e => { state.minArea = +e.target.value; $('minOut').textContent = state.minArea + ' px'; };
+$('btnAuto').onclick = autoThreshold;
+$('btnMask').onclick = () => { state.showMask = !state.showMask; $('btnMask').classList.toggle('on', state.showMask); $('btnMask').textContent = state.showMask ? 'Hide mask' : 'Show mask'; };
+$('showTrail').onchange = e => { state.showTrail = e.target.checked; };
+$('btnRoi').onclick = () => setMode(state.mode === 'roi' ? null : 'roi');
+$('btnRoiClear').onclick = () => { state.roi = null; $('btnRoiClear').disabled = true; refreshView(); };
+$('btnSwap').onclick = () => {
+  const [a, b] = leds;
+  for (const key of ['last', 'vx', 'vy', 'seen', 'cur', 'trail']) { const t = a[key]; a[key] = b[key]; b[key] = t; }
+};
+$('btnReacq').onclick = () => leds.forEach(L => { L.last = null; L.cur = null; L.trail = []; });
+$('btnCal').onclick = () => setMode(state.mode === 'cal' ? null : 'cal');
+$('btnCalReset').onclick = () => { state.scale = null; updateUnits(); refreshView(); };
+$('btnZero').onclick = () => zero('here');
+$('btnZeroMean').onclick = () => zero('mean');
+$('btnZeroReset').onclick = () => { leds.forEach(L => { L.origin = null; }); updateUnits(); refreshView(); };
+$('winSel').onchange = e => { state.windowS = +e.target.value; charts.forEach(c => { c.init = false; }); dirty = true; };
+$('btnPause').onclick = () => {
+  state.paused = !state.paused;
+  if (!state.paused) clock.brk = true;
+  $('btnPause').textContent = state.paused ? 'Resume' : 'Pause';
+};
+$('btnClear').onclick = clearData;
+$('btnCsv').onclick = saveCsv;
+$('btnTheme').onclick = () => {
+  const light = document.documentElement.dataset.theme !== 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  $('btnTheme').textContent = light ? 'Dark' : 'Light';
+  readColors(); dirty = true;
+};
+$('btnCam').onclick = startCamera;
+$('btnStop').onclick = () => { stopSource(); refreshView(); };
+$('btnFile').onclick = () => $('fileIn').click();
+$('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) startFile(f); };
+$('btnSim').onclick = startSim;
+$('camSel').onchange = () => { if (state.sourceKind === 'camera') startCamera(); };
+$('resSel').onchange = () => { if (state.sourceKind === 'camera') startCamera(); };
+$('btnSelf').onclick = () => {
+  const r = selfTest();
+  $('selfOut').textContent = (r.pass ? 'Passed. ' : 'FAILED. ') + r.runs.map(o => o.leds + ' LED: rms ' + o.rms.toFixed(3) + ' px, worst ' + o.worst.toFixed(3) + ' px, missed ' + o.miss).join('; ');
+};
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', refreshCameras);
+new ResizeObserver(measureUi).observe($('stage'));
+
+// ------------------------------------------------------------------ start
+readColors();
+setFrameSize(SIM_W, SIM_H);
+setHint();
+drawIdle();
+refreshCameras();
+requestAnimationFrame(renderLoop);
+window.PendulumTracker = { state, leds, data, selfTest, processFrame, startStream, startFile, startSim, stopSource, drawPlots, updateReadouts, simCanvas, simDraw, saveCsv };
+if (new URLSearchParams(location.search).has('selftest')) $('btnSelf').click();
+})();
+</script>
+</body>
+</html>
